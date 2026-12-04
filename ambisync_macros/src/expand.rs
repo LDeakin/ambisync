@@ -1845,4 +1845,40 @@ mod tests {
             "{out}"
         );
     }
+
+    #[test]
+    fn drop_bounds_removes_sync_bounds() {
+        let out = expand(
+            quote! {
+                sync(name = "Store", fns("async_{}"), drop_bounds(MaybeSend, other::Marker)),
+                async(feature = "async"),
+            },
+            quote! {
+                trait AsyncStore: Base + MaybeSend {
+                    type Item: Clone + MaybeSend;
+                    async fn async_put<
+                        T: Into<u32> + my_crate::MaybeSend,
+                        #[sync_bounds(MaybeSend)] U: MaybeSend,
+                        V: other::Marker,
+                    >(&self, t: T, u: U, v: V)
+                    where
+                        T: MaybeSend,
+                        V: ?Sized + Marker;
+                }
+            },
+        );
+        assert!(out.contains("trait Store : Base {"), "{out}");
+        assert!(out.contains("type Item : Clone ;"), "{out}");
+        // Explicit overrides are kept; only trailing segments must match, and `other::Marker` does not match a bare `Marker`.
+        assert!(
+            out.contains("fn put < T : Into < u32 > , U : MaybeSend , V > (& self , t : T , u : U , v : V) where V : ? Sized + Marker ;"),
+            "{out}"
+        );
+        // The async variant is untouched.
+        assert!(out.contains("trait AsyncStore : Base + MaybeSend"), "{out}");
+        assert!(
+            out.contains("T : Into < u32 > + my_crate :: MaybeSend"),
+            "{out}"
+        );
+    }
 }
