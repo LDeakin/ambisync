@@ -263,6 +263,9 @@ pub struct AsyncConfig {
     /// Async trait/impl emission style.
     /// `None` means the default `async_fn` flavor.
     pub flavor: Option<Flavor>,
+    /// Path of the `async_trait` attribute macro: `flavor = async_trait(path = ...)`.
+    /// `None` means `async_trait::async_trait`.
+    pub async_trait_path: Option<syn::Path>,
     /// `Send`-ness of `async_trait` emission, with the `send` key's span for validation diagnostics.
     pub send: Option<(proc_macro2::Span, SendPolicy)>,
 }
@@ -381,8 +384,15 @@ fn parse_async_config(input: ParseStream, cfg: &mut AsyncConfig) -> syn::Result<
             "flavor" => {
                 input.parse::<Token![=]>()?;
                 let flavor: Ident = input.parse()?;
-                let flavor = parse_flavor(&flavor)?;
-                set_once(&mut cfg.flavor, flavor, &key)?;
+                let path = if input.peek(syn::token::Paren) {
+                    Some(parse_async_trait_path(input, &flavor)?)
+                } else {
+                    None
+                };
+                set_once(&mut cfg.flavor, parse_flavor(&flavor)?, &key)?;
+                if let Some(path) = path {
+                    cfg.async_trait_path = Some(path);
+                }
             }
             "send" => {
                 input.parse::<Token![=]>()?;
@@ -592,6 +602,31 @@ fn parse_flavor(flavor: &Ident) -> syn::Result<Flavor> {
     }
 }
 
+/// Parse the `(path = ...)` argument of `flavor = async_trait(path = ...)`.
+fn parse_async_trait_path(input: ParseStream, flavor: &Ident) -> syn::Result<syn::Path> {
+    if flavor != "async_trait" {
+        return Err(syn::Error::new(
+            flavor.span(),
+            "only `flavor = async_trait(path = ...)` takes arguments",
+        ));
+    }
+    let content;
+    parenthesized!(content in input);
+    let key: Ident = content.parse()?;
+    if key != "path" {
+        return Err(syn::Error::new(
+            key.span(),
+            "expected `path`, e.g. `flavor = async_trait(path = my_crate::async_trait)`",
+        ));
+    }
+    content.parse::<Token![=]>()?;
+    let path = content.call(syn::Path::parse_mod_style)?;
+    if !content.is_empty() {
+        return Err(content.error("unexpected tokens after the `async_trait` path"));
+    }
+    Ok(path)
+}
+
 fn parse_value<T: Parse>(input: ParseStream) -> syn::Result<T> {
     input.parse::<Token![=]>()?;
     input.parse()
@@ -673,6 +708,10 @@ impl Config {
             defaults.async_.declaration.as_ref(),
         );
         merge_option(&mut self.async_.flavor, defaults.async_.flavor.as_ref());
+        merge_option(
+            &mut self.async_.async_trait_path,
+            defaults.async_.async_trait_path.as_ref(),
+        );
         merge_option(&mut self.async_.send, defaults.async_.send.as_ref());
         self.async_
             .attrs
@@ -682,6 +721,14 @@ impl Config {
 
     pub fn flavor(&self) -> Flavor {
         self.async_.flavor.unwrap_or_default()
+    }
+
+    /// The path of the `async_trait` attribute macro, `async_trait::async_trait` by default.
+    pub fn async_trait_path(&self) -> syn::Path {
+        self.async_
+            .async_trait_path
+            .clone()
+            .unwrap_or_else(|| syn::parse_quote!(async_trait::async_trait))
     }
 
     pub fn send_policy(&self) -> SendPolicy {

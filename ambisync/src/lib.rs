@@ -73,6 +73,7 @@
 //! | `#[sync_only]` / `#[async_only]` | ✓ | ✓ | keep a struct field, enum variant, trait/impl member (including `#[ambisync::paired]` async methods), or generic parameter (and its where-clause predicates) in one variant only |
 //! | `#[sync_const]` | ✓ | — | make the sync variant of a function or method `const` |
 //! | `flavor = async_fn \| async_trait` | — | ✓ | async trait/impl emission style |
+//! | `flavor = async_trait(path = ...)` | — | ✓ | `async_trait` flavor through another attribute macro path (default `async_trait::async_trait`) |
 //! | `send = true \| false \| cfg(...)` | — | ✓ | with `async_trait`: `Send`-ness of the emission (default `Send`) |
 //!
 //! `types` and `fns` are sync-only because they describe how to rewrite the async-written source; the async expansion uses it verbatim.
@@ -430,6 +431,8 @@
 //! //   #[cfg_attr(not(target_arch = "wasm32"), async_trait::async_trait)]
 //! //   #[cfg_attr(target_arch = "wasm32", async_trait::async_trait(?Send))]
 //! ```
+//!
+//! `flavor = async_trait(path = my_crate::async_trait)` emits another macro in place of `async_trait::async_trait`, such as a re-export or a wrapper that sets its own `Send` policy; `send = false` and `send = cfg(...)` pass it `(?Send)` as they would `async_trait`.
 //!
 //! The predicate is yours, so thread-capable wasm targets (e.g. `wasm32-wasip1-threads`) and feature-driven policies (`send = cfg(feature = "send")`) need no special support.
 //!
