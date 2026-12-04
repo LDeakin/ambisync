@@ -352,6 +352,19 @@
 //! Item-level options override the defaults.
 //! Rename tables concatenate, with item entries taking precedence.
 //!
+//! Crate-wide defaults go in the `Cargo.toml` of the crate using ambisync, in the same syntax as `scope` options:
+//!
+//! ```toml
+//! [package.metadata.ambisync]
+//! defaults = '''
+//! sync(fns("async_{}"), types("Async{} => Sync{}")),
+//! async(feature = "async")
+//! '''
+//! ```
+//!
+//! They apply to every ambisync attribute in the crate, beneath scope and item options.
+//! An item expanded with crate defaults also depends on `Cargo.toml`, so editing them rebuilds the crate.
+//!
 //! # Docs
 //!
 //! Both variants keep the source doc comments.
