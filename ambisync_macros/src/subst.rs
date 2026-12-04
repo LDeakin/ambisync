@@ -26,8 +26,10 @@ pub struct SubstTable {
     type_patterns: Vec<RenamePattern>,
     /// Pattern entries from `fns("{}_async")`, consulted for call names after the exact `calls` entries.
     call_patterns: Vec<RenamePattern>,
-    /// Textual spellings of `paths` and `calls` entries, applied to doc comments at identifier boundaries (``[`AsyncStore`]`` → ``[`Store`]``).
+    /// Textual spellings of `paths` entries, applied to doc comments at path boundaries (``[`AsyncStore`]`` → ``[`Store`]``).
     doc_texts: Vec<(String, String)>,
+    /// Textual spellings of `calls` entries, applied to doc comments at identifier boundaries, including after `::` (``[`Self::async_read`]`` → ``[`Self::read`]``).
+    doc_calls: Vec<(String, String)>,
 }
 
 impl SubstTable {
@@ -41,7 +43,7 @@ impl SubstTable {
                 .calls
                 .push((rename.async_.to_string(), rename.sync.clone()));
             table
-                .doc_texts
+                .doc_calls
                 .push((rename.async_.to_string(), rename.sync.to_string()));
         }
         table.type_patterns.clone_from(&cfg.sync.type_patterns);
@@ -108,7 +110,7 @@ impl SubstTable {
     pub fn add_item_call(&mut self, from: &Ident, to: &Ident) {
         if from != to {
             self.calls.insert(0, (from.to_string(), to.clone()));
-            self.doc_texts.insert(0, (from.to_string(), to.to_string()));
+            self.doc_calls.insert(0, (from.to_string(), to.to_string()));
         }
     }
 
@@ -117,7 +119,7 @@ impl SubstTable {
         // User-provided `sync(fns(...))` entries were added first and win.
         self.calls.push((from.to_string(), to.clone()));
         if from != to {
-            self.doc_texts.push((from.to_string(), to.to_string()));
+            self.doc_calls.push((from.to_string(), to.to_string()));
         }
     }
 
@@ -281,11 +283,14 @@ impl SubstTable {
     }
 
     /// Substitute the table's spellings inside doc comment text, matching at identifier boundaries just like the code rewrites: `paths` entries (including module-qualified ones) and `calls` renames.
-    /// A match must not be preceded by an identifier character or `::` (a longer path), and must not be followed by an identifier character; a trailing `::` is fine, mirroring path prefix substitution (`AsyncStore::new`).
+    /// A match must not be preceded or followed by an identifier character.
+    /// A type-namespace match must also not be preceded by `::` (a longer path), while a trailing `::` is fine, mirroring path prefix substitution (`AsyncStore::new`).
+    /// A fn-namespace match may follow `::`, mirroring call renames, which rename the last segment of a path (`Self::async_read`, `AsyncStore::async_read`).
     ///
     /// Pattern entries only apply inside code spans and link text (``[`AsyncStore`]``, `[AsyncStore]`), so that prose words such as "Asynchronously" are not mistaken for identifiers matching `types("Async{}")`.
     pub fn rewrite_doc_text(&self, text: &str) -> Option<String> {
         if self.doc_texts.is_empty()
+            && self.doc_calls.is_empty()
             && self.type_patterns.is_empty()
             && self.call_patterns.is_empty()
         {
@@ -318,9 +323,16 @@ impl SubstTable {
                     link_depth = link_depth.saturating_sub(1);
                 }
             }
-            let boundary = prev.is_none_or(|c| !is_ident_char(c) && c != ':');
-            if boundary {
-                for (from, to) in &self.doc_texts {
+            let ident_boundary = prev.is_none_or(|c| !is_ident_char(c));
+            if ident_boundary {
+                // Type paths only match from the start of a path, fn names also as its last segment.
+                let path_boundary = prev != Some(':');
+                let exact = self
+                    .doc_texts
+                    .iter()
+                    .filter(|_| path_boundary)
+                    .chain(&self.doc_calls);
+                for (from, to) in exact {
                     if rest.starts_with(from.as_str())
                         && rest[from.len()..]
                             .chars()
@@ -343,8 +355,13 @@ impl SubstTable {
                     .sum();
                 if code_like && ident_len > 0 {
                     let ident = &rest[..ident_len];
-                    if let Some(to) = pattern_rename(&self.type_patterns, ident)
-                        .or_else(|| pattern_rename(&self.call_patterns, ident))
+                    let type_rename = if path_boundary {
+                        pattern_rename(&self.type_patterns, ident)
+                    } else {
+                        None
+                    };
+                    if let Some(to) =
+                        type_rename.or_else(|| pattern_rename(&self.call_patterns, ident))
                     {
                         out.push_str(&to);
                         rest = &rest[ident_len..];
@@ -482,6 +499,24 @@ mod tests {
             Some("Asynchronously reads [`Store`], [Store], ``Store`` and AsyncStore.".into())
         );
         assert_eq!(table.rewrite_doc_text("Asynchronously."), None);
+    }
+
+    #[test]
+    fn doc_fn_renames_match_after_path_separators() {
+        let mut table = table("AsyncStore", "Store");
+        table.add_auto_call(&syn::parse_quote!(async_read), &syn::parse_quote!(read));
+        table.call_patterns =
+            vec![crate::config::RenamePattern::parse(&syn::parse_quote!("async_{}")).unwrap()];
+        table.type_patterns =
+            vec![crate::config::RenamePattern::parse(&syn::parse_quote!("Async{}")).unwrap()];
+        assert_eq!(
+            table.rewrite_doc_text(
+                "[`AsyncStore::async_read`], [`Self::async_write`] and [`other::AsyncThing`]"
+            ),
+            Some("[`Store::read`], [`Self::write`] and [`other::AsyncThing`]".into())
+        );
+        // Identifier boundaries still apply after `::`.
+        assert_eq!(table.rewrite_doc_text("`Self::my_async_read`"), None);
     }
 
     #[test]
