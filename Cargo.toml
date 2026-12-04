@@ -1,6 +1,6 @@
 [workspace]
 resolver = "2"
-members = ["ambisync", "ambisync_macros", "ambisync_tests"]
+members = ["ambisync", "ambisync_macros", "ambisync_tests", "ambisync_tests_defaults"]
 
 [workspace.package]
 version = "0.1.1"

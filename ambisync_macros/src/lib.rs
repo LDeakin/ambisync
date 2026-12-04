@@ -8,6 +8,7 @@ use proc_macro::TokenStream;
 
 mod config;
 mod expand;
+mod manifest;
 mod rewrite;
 mod subst;
 

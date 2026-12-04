@@ -11,13 +11,30 @@ use syn::{
 };
 
 use crate::config::{async_ident, Config, Declaration, Flavor, MemberFallback, SendPolicy};
+use crate::manifest::CrateDefaults;
 use crate::rewrite::{Rewriter, Variant};
 use crate::subst::SubstTable;
 
 pub fn ambisync(args: TokenStream, input: TokenStream) -> syn::Result<TokenStream> {
-    let cfg = Config::parse_args(args)?;
+    let (cfg, tracking) = with_crate_defaults(Config::parse_args(args)?)?;
     let item: Item = syn::parse2(input)?;
-    expand_item(&item, &cfg, false)
+    let mut out = expand_item(&item, &cfg, false)?;
+    out.extend(tracking);
+    Ok(out)
+}
+
+/// Merge the crate-wide defaults of `[package.metadata.ambisync]` under `cfg`, returning the tokens that make the crate depend on its manifest.
+fn with_crate_defaults(cfg: Config) -> syn::Result<(Config, TokenStream)> {
+    let defaults = CrateDefaults::load()?;
+    validate_scope_defaults(&defaults.config)?;
+    if defaults.config.sync.test_attr.is_some() || defaults.config.async_.test_attr.is_some() {
+        return Err(syn::Error::new(
+            proc_macro2::Span::call_site(),
+            "test attributes are item-specific and cannot be crate-wide defaults; put them on the \
+             `#[ambisync::test]` items",
+        ));
+    }
+    Ok((cfg.merged_over(&defaults.config), defaults.tracking))
 }
 
 /// Expand the async methods of a mixed sync/async trait or impl in place.
@@ -29,20 +46,22 @@ pub fn ambisync(args: TokenStream, input: TokenStream) -> syn::Result<TokenStrea
 /// the derived sync method bodies and signatures — never to the trait name or, for impls, to the
 /// impl header, which serves both APIs.
 pub fn paired(args: TokenStream, input: TokenStream) -> syn::Result<TokenStream> {
-    let cfg = Config::parse_args(args)?;
+    let (cfg, tracking) = with_crate_defaults(Config::parse_args(args)?)?;
     cfg.validate_effective()?;
     validate_paired_config(&cfg)?;
 
     let item: Item = syn::parse2(input)?;
     reject_async_trait_expanded(&item)?;
-    match item {
+    let mut out = match item {
         Item::Trait(item_trait) => paired_trait(item_trait, &cfg),
         Item::Impl(item_impl) => paired_impl(item_impl, &cfg),
         other => Err(syn::Error::new_spanned(
             other,
             "#[ambisync::paired] supports `trait` and `impl` items",
         )),
-    }
+    }?;
+    out.extend(tracking);
+    Ok(out)
 }
 
 fn paired_trait(mut item: ItemTrait, cfg: &Config) -> syn::Result<TokenStream> {
@@ -383,7 +402,7 @@ fn paired_async_trait_attrs(cfg: &Config) -> Vec<Attribute> {
 }
 
 pub fn test(args: TokenStream, input: TokenStream) -> syn::Result<TokenStream> {
-    let cfg = Config::parse_args(args)?;
+    let (cfg, tracking) = with_crate_defaults(Config::parse_args(args)?)?;
     let item: Item = syn::parse2(input)?;
     if !matches!(item, Item::Fn(_)) {
         return Err(syn::Error::new_spanned(
@@ -391,12 +410,15 @@ pub fn test(args: TokenStream, input: TokenStream) -> syn::Result<TokenStream> {
             "#[ambisync::test] can only be applied to functions",
         ));
     }
-    expand_item(&item, &cfg, true)
+    let mut out = expand_item(&item, &cfg, true)?;
+    out.extend(tracking);
+    Ok(out)
 }
 
 pub fn scope(args: TokenStream, input: TokenStream) -> syn::Result<TokenStream> {
     let defaults = Config::parse_args(args)?;
     validate_scope_defaults(&defaults)?;
+    let (defaults, tracking) = with_crate_defaults(defaults)?;
     let module: ItemMod = syn::parse2(input)?;
     let Some((_, items)) = module.content else {
         return Err(syn::Error::new_spanned(
@@ -418,6 +440,7 @@ pub fn scope(args: TokenStream, input: TokenStream) -> syn::Result<TokenStream> 
         #vis #unsafety mod #ident {
             #(#inner_attrs)*
             #inner
+            #tracking
         }
     })
 }
@@ -440,7 +463,10 @@ pub fn scoped(input: TokenStream) -> syn::Result<TokenStream> {
         }
     }
     validate_scope_defaults(&defaults)?;
-    process_items(file.items, &defaults)
+    let (defaults, tracking) = with_crate_defaults(defaults)?;
+    let mut out = process_items(file.items, &defaults)?;
+    out.extend(tracking);
+    Ok(out)
 }
 
 fn validate_scope_defaults(defaults: &Config) -> syn::Result<()> {
