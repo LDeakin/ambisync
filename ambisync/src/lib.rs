@@ -89,7 +89,7 @@
 //!
 //! # Item coverage
 //!
-//! `#[ambisync]` applies to `fn`, `trait`, `impl` (inherent and trait impls), `struct`, and `enum`.
+//! `#[ambisync]` applies to `fn`, `trait`, `impl` (inherent and trait impls), `struct`, `enum`, and `use`.
 //!
 //! - **Traits**: Rename the trait via `name`/`types(...)` and methods via `fns(...)`.
 //!   Methods that no `fns(...)` entry matches keep their names, as the sync and async traits are distinct.
@@ -103,6 +103,9 @@
 //!   Methods that no `fns(...)` entry matches keep their names when the sync impl's trait or self type differs from the async impl's, as they cannot clash.
 //!   Otherwise (an inherent impl of the same type for both variants) each async method needs a distinct sync name.
 //! - **Structs / Enums**: The type is renamed and field types are substituted.
+//! - **Imports**: Each imported name that the `types(...)` or `fns(...)` tables rename is imported as written in the async variant and renamed in the sync variant, so `#[ambisync] use store::{AsyncStore, async_read};` replaces a gated import and its sync twin.
+//!   Names the tables leave unchanged are imported once for both variants.
+//!   An alias must be `_` or a name the tables also rename.
 //!
 //! When sync and async entry points must coexist on the same trait or impl, use [`macro@paired`] instead.
 //! It leaves ordinary members alone and emits a synchronous sibling beside every async method:

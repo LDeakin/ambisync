@@ -15,6 +15,8 @@ use crate::manifest::CrateDefaults;
 use crate::rewrite::{Rewriter, Variant};
 use crate::subst::SubstTable;
 
+mod use_item;
+
 pub fn ambisync(args: TokenStream, input: TokenStream) -> syn::Result<TokenStream> {
     let (cfg, tracking) = with_crate_defaults(Config::parse_args(args)?)?;
     let item: Item = syn::parse2(input)?;
@@ -560,6 +562,9 @@ fn expand_item(item: &Item, cfg: &Config, is_test: bool) -> syn::Result<TokenStr
              `#[ambisync::test]`",
         ));
     }
+    if let Item::Use(item_use) = item {
+        return use_item::expand_use(item_use, cfg);
+    }
     let mut out = TokenStream::new();
     out.extend(emit_variant(item, cfg, Variant::Sync, is_test)?);
     out.extend(emit_variant(item, cfg, Variant::Async, is_test)?);
@@ -682,7 +687,7 @@ fn emit_variant(
         other => {
             return Err(syn::Error::new_spanned(
                 other,
-                "#[ambisync] supports `fn`, `trait`, `impl`, `struct` and `enum` items",
+                "#[ambisync] supports `fn`, `trait`, `impl`, `struct`, `enum` and `use` items",
             ));
         }
     };

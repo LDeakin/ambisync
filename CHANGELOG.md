@@ -8,6 +8,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased](https://github.com/LDeakin/ambisync/compare/v0.1.1...HEAD)
 
 ### Added
+- `#[ambisync]` on a `use` item imports the names the tables rename once per variant, and other names once for both
 - Crate-wide defaults from a `defaults` string in `[package.metadata.ambisync]` of `Cargo.toml`, applied beneath scope and item options
 - `sync(drop_bounds(...))` removes trait bounds (e.g. `MaybeSend`) from the generic parameters, where clauses, supertraits and associated types of the sync variant; explicit `#[sync_bounds(...)]` overrides are kept
 - `async(flavor = async_trait(path = ...))` emits another attribute macro path in place of `async_trait::async_trait`, such as a re-export or a wrapper with its own `Send` policy
