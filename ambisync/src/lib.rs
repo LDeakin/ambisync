@@ -352,6 +352,7 @@
 //! Doc text receives the same token-level substitutions as code.
 //! These include the `types(...)` / `fns(...)` tables and item renames, matched at identifier boundaries.
 //! Intra-doc links and prose therefore follow each variant's names: \[`AsyncStore`\] becomes \[`Store`\], \[`mod_x::AsyncThing`\] becomes \[`mod_y::Thing`\], and \[`async_read`\] becomes \[`read`\].
+//! Fn renames also apply to the last segment of a path, as in calls: \[`AsyncStore::async_read`\] becomes \[`Store::read`\] and \[`Self::async_read`\] becomes \[`Self::read`\].
 //! Exact entries apply anywhere in the text, but pattern entries only apply inside code spans and link text, so a prose word such as "Asynchronously" is not renamed by `types("Async{}")`.
 //! Append variant-specific paragraphs with `sync(doc = "...")` / `async(doc = "...")`.
 //!

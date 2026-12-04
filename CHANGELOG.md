@@ -7,6 +7,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased](https://github.com/LDeakin/ambisync/compare/v0.1.1...HEAD)
 
+### Fixed
+- Fn renames now apply to doc mentions after `::` (`[`Self::async_read`]` → `[`Self::read`]`), as they do to calls
+
 ## [0.1.1](https://github.com/LDeakin/ambisync/releases/tag/v0.1.1) - 2026-11-24
 
 ### Added
