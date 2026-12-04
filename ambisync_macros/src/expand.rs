@@ -1590,6 +1590,47 @@ mod tests {
     }
 
     #[test]
+    fn async_closure_traits_map_to_closure_traits() {
+        let out = expand(
+            quote! { sync(fns("async_{}"), types("Async{} => Sync{}")), async(feature = "async") },
+            quote! {
+                /// Calls an [`AsyncFnOnce`] with an [`AsyncStore`].
+                async fn async_call<F: AsyncFn(&AsyncStore) -> u32>(
+                    store: &AsyncStore,
+                    f: F,
+                    g: impl AsyncFnMut() -> u32,
+                    h: impl std::ops::AsyncFnOnce() -> u32,
+                ) -> u32 {
+                    f(store).await + g().await + h().await
+                }
+            },
+        );
+        assert!(out.contains("F : Fn (& SyncStore) -> u32"), "{out}");
+        assert!(out.contains("g : impl FnMut () -> u32"), "{out}");
+        assert!(
+            out.contains("h : impl std :: ops :: FnOnce () -> u32"),
+            "{out}"
+        );
+        assert!(out.contains("[`FnOnce`] with an [`SyncStore`]"), "{out}");
+    }
+
+    #[test]
+    fn exact_entries_pin_async_closure_traits() {
+        let out = expand(
+            quote! { sync(fns("async_{}"), types(AsyncFn => AsyncFn)), async(feature = "async") },
+            quote! {
+                async fn async_call(f: impl AsyncFn() -> u32) -> u32 {
+                    f().await
+                }
+            },
+        );
+        assert!(
+            out.contains("fn call (f : impl AsyncFn () -> u32)"),
+            "{out}"
+        );
+    }
+
+    #[test]
     fn closures_returning_async_blocks_become_plain_closures() {
         let out = expand(
             quote! { sync(name = "total"), async(feature = "async") },

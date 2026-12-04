@@ -7,6 +7,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased](https://github.com/LDeakin/ambisync/compare/v0.1.1...HEAD)
 
+### Added
+- The std async closure traits (`AsyncFn`, `AsyncFnMut`, `AsyncFnOnce`) map to the closure traits (`Fn`, `FnMut`, `FnOnce`) in the sync variant without a `types(...)` entry, ahead of patterns; an exact entry overrides this
+
 ### Changed
 - A fn named as a value follows `fns(...)` renames: through any entry when its path is qualified (`.map(Self::async_convert)`), and only through exact entries when it is a bare identifier, which is usually a local
 

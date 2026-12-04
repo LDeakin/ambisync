@@ -83,6 +83,8 @@
 //! Exact entries always win over patterns; among patterns, the first match wins.
 //! An identity entry (`fns(async_probe => async_probe)`) therefore pins a name that a pattern would otherwise rewrite.
 //!
+//! The std async closure traits `AsyncFn`, `AsyncFnMut` and `AsyncFnOnce` map to `Fn`, `FnMut` and `FnOnce` without an entry, ahead of patterns, so `types("Async{} => Sync{}")` does not turn them into `SyncFnOnce`.
+//!
 //! # Item coverage
 //!
 //! `#[ambisync]` applies to `fn`, `trait`, `impl` (inherent and trait impls), `struct`, and `enum`.
