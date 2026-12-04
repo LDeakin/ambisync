@@ -142,6 +142,63 @@ impl<'a> Rewriter<'a> {
             }
         }
     }
+
+    /// Apply the substitution table to an expression's own paths and names, before its children are visited.
+    /// Returns whether the expression's children have been visited too.
+    fn substitute_expr(&mut self, expr: &mut Expr) -> bool {
+        if self.table.is_empty() {
+            return false;
+        }
+        match expr {
+            Expr::MethodCall(call) => {
+                if let Some(to) = self.table.lookup_call(&call.method) {
+                    call.method = to;
+                }
+            }
+            Expr::Call(call) => {
+                if let Expr::Path(func) = call.func.as_mut() {
+                    if func.qself.is_none() {
+                        // The callee is renamed here rather than as a value-position path below, so it is renamed once.
+                        self.table.subst_path(&mut func.path, true);
+                        if let Some(last) = func.path.segments.last_mut() {
+                            if let Some(to) = self.table.lookup_call(&last.ident) {
+                                last.ident = to;
+                            }
+                        }
+                        visit_mut::visit_expr_path_mut(self, func);
+                        for attr in &mut call.attrs {
+                            self.visit_attribute_mut(attr);
+                        }
+                        for arg in &mut call.args {
+                            self.visit_expr_mut(arg);
+                        }
+                        return true;
+                    }
+                }
+            }
+            Expr::Path(path) if path.qself.is_none() => {
+                self.table.subst_path(&mut path.path, true);
+                // A fn named as a value (`.map(Self::async_read)`) follows call renames.
+                // A bare identifier in value position is usually a local, so only exact entries rename it.
+                let qualified = path.path.segments.len() > 1;
+                if let Some(last) = path.path.segments.last_mut() {
+                    let to = if qualified {
+                        self.table.lookup_call(&last.ident)
+                    } else {
+                        self.table.lookup_call_exact(&last.ident)
+                    };
+                    if let Some(to) = to {
+                        last.ident = to;
+                    }
+                }
+            }
+            Expr::Struct(struct_expr) if struct_expr.qself.is_none() => {
+                self.table.subst_path(&mut struct_expr.path, true);
+            }
+            _ => {}
+        }
+        false
+    }
 }
 
 impl VisitMut for Rewriter<'_> {
@@ -356,34 +413,8 @@ impl VisitMut for Rewriter<'_> {
             }
         }
 
-        if !self.table.is_empty() {
-            match expr {
-                Expr::MethodCall(call) => {
-                    if let Some(to) = self.table.lookup_call(&call.method) {
-                        call.method = to;
-                    }
-                }
-                Expr::Call(call) => {
-                    if let Expr::Path(func) = call.func.as_mut() {
-                        if func.qself.is_none() {
-                            if let Some(last) = func.path.segments.last_mut() {
-                                if last.arguments.is_none() {
-                                    if let Some(to) = self.table.lookup_call(&last.ident) {
-                                        last.ident = to;
-                                    }
-                                }
-                            }
-                        }
-                    }
-                }
-                Expr::Path(path) if path.qself.is_none() => {
-                    self.table.subst_path(&mut path.path, true);
-                }
-                Expr::Struct(struct_expr) if struct_expr.qself.is_none() => {
-                    self.table.subst_path(&mut struct_expr.path, true);
-                }
-                _ => {}
-            }
+        if self.substitute_expr(expr) {
+            return;
         }
 
         visit_mut::visit_expr_mut(self, expr);

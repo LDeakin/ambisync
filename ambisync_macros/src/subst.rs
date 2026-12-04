@@ -137,6 +137,15 @@ impl SubstTable {
             .map(|to| Ident::new(&to, name.span()))
     }
 
+    /// Like [`Self::lookup_call`], but only through exact entries, not patterns.
+    pub fn lookup_call_exact(&self, name: &Ident) -> Option<Ident> {
+        let name_str = name.to_string();
+        self.calls
+            .iter()
+            .find(|(from, _)| *from == name_str)
+            .map(|(_, to)| Ident::new(&to.to_string(), name.span()))
+    }
+
     fn lookup_call_str(&self, name: &str) -> Option<String> {
         self.calls
             .iter()
