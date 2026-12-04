@@ -1,0 +1,5 @@
+error: `Handle` would name both variants of this import: use an alias that the sync tables rename, or `_`
+ --> tests/ui/fail/use_alias_names_both.rs:7:27
+  |
+7 | use source::AsyncStore as Handle;
+  |                           ^^^^^^

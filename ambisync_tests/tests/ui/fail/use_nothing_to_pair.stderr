@@ -1,0 +1,5 @@
+error: no name in this `use` differs between the variants, so there is nothing to pair: remove `#[ambisync]`
+ --> tests/ui/fail/use_nothing_to_pair.rs:6:5
+  |
+6 | use source::Store;
+  |     ^^^^^^^^^^^^^
