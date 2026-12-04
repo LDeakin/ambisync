@@ -38,6 +38,20 @@ impl SubstTable {
         for entry in &cfg.sync.types {
             table.register_type(&entry.async_, &entry.sync, false);
         }
+        // The std async closure traits map to the closure traits, after exact entries (which may pin them) but ahead of patterns.
+        for (async_, sync) in [
+            ("AsyncFn", "Fn"),
+            ("AsyncFnMut", "FnMut"),
+            ("AsyncFnOnce", "FnOnce"),
+        ] {
+            for prefix in ["", "std::ops::", "core::ops::"] {
+                let parse = |name: &str| {
+                    syn::parse_str::<Type>(&format!("{prefix}{name}"))
+                        .expect("std closure trait paths are valid types")
+                };
+                table.register_type(&parse(async_), &parse(sync), false);
+            }
+        }
         for rename in &cfg.sync.fns {
             table
                 .calls
