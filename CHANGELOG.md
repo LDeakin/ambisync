@@ -7,7 +7,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased](https://github.com/LDeakin/ambisync/compare/v0.1.1...HEAD)
 
+### Changed
+- A fn named as a value follows `fns(...)` renames: through any entry when its path is qualified (`.map(Self::async_convert)`), and only through exact entries when it is a bare identifier, which is usually a local
+
 ### Fixed
+- Calls with a turbofish on a path (`Self::async_get::<T>()`, `async_parse::<T>()`) are renamed, as method calls and calls in macro bodies already were
 - Fn renames now apply to doc mentions after `::` (`[`Self::async_read`]` → `[`Self::read`]`), as they do to calls
 
 ## [0.1.1](https://github.com/LDeakin/ambisync/releases/tag/v0.1.1) - 2026-11-24

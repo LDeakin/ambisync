@@ -78,6 +78,8 @@
 //! `types` and `fns` are sync-only because they describe how to rewrite the async-written source; the async expansion uses it verbatim.
 //!
 //! A pattern matches whole identifiers only: a bare type name, the leading segment of a path (`AsyncStore::new`), a fn/method name at its declaration or a call site, or the corresponding doc-text mentions inside code spans and link text.
+//! Calls are renamed with or without a turbofish (`helpers::async_parse::<u32>(...)`).
+//! A fn named as a value is renamed when its path is qualified (`.map(Self::async_convert)`); a bare identifier in value position is usually a local, so only exact `fns(...)` entries rename it.
 //! Exact entries always win over patterns; among patterns, the first match wins.
 //! An identity entry (`fns(async_probe => async_probe)`) therefore pins a name that a pattern would otherwise rewrite.
 //!

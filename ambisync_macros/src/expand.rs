@@ -1549,6 +1549,47 @@ mod tests {
     }
 
     #[test]
+    fn turbofish_calls_and_fn_values_are_renamed() {
+        let out = expand(
+            quote! {
+                sync(fns("async_{}", async_exact => exact), types("Async{}")),
+                async(feature = "async"),
+            },
+            quote! {
+                async fn async_all(async_local: u32) -> u32 {
+                    let a = AsyncStore::async_get::<u32>(1).await;
+                    let b = helpers::async_parse::<u32>("2").await;
+                    let c = async_twice::<u32>(3).await;
+                    let d = [4].into_iter().map(Self::async_convert).sum::<u32>();
+                    let e = [5].into_iter().map(async_exact).sum::<u32>();
+                    a + b + c + d + e + async_local
+                }
+            },
+        );
+        assert!(out.contains("Store :: get :: < u32 > (1)"), "{out}");
+        assert!(out.contains("helpers :: parse :: < u32 > (\"2\")"), "{out}");
+        assert!(out.contains("twice :: < u32 > (3)"), "{out}");
+        assert!(out.contains("map (Self :: convert)"), "{out}");
+        assert!(out.contains("map (exact)"), "{out}");
+        // A bare identifier in value position is only renamed by exact entries, as it is usually a local.
+        assert!(out.contains("+ async_local"), "{out}");
+    }
+
+    #[test]
+    fn callees_are_renamed_once() {
+        let out = expand(
+            quote! { sync(fns("{} => {}_blocking")), async(feature = "async") },
+            quote! {
+                async fn read() -> u32 {
+                    Self::get().await + helpers::get().await
+                }
+            },
+        );
+        assert!(out.contains("Self :: get_blocking ()"), "{out}");
+        assert!(out.contains("helpers :: get_blocking ()"), "{out}");
+    }
+
+    #[test]
     fn closures_returning_async_blocks_become_plain_closures() {
         let out = expand(
             quote! { sync(name = "total"), async(feature = "async") },
