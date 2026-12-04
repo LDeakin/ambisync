@@ -363,19 +363,20 @@ fn validate_paired_config(cfg: &Config) -> syn::Result<()> {
 
 fn paired_async_trait_attrs(cfg: &Config) -> Vec<Attribute> {
     let gate = cfg.async_.gate.as_ref();
+    let path = cfg.async_trait_path();
     match (gate, cfg.send_policy()) {
         (None, _) => async_trait_attrs(cfg),
         (Some(feature), SendPolicy::Always) => {
-            vec![parse_quote!(#[cfg_attr(feature = #feature, async_trait::async_trait)])]
+            vec![parse_quote!(#[cfg_attr(feature = #feature, #path)])]
         }
         (Some(feature), SendPolicy::Never) => {
-            vec![parse_quote!(#[cfg_attr(feature = #feature, async_trait::async_trait(?Send))])]
+            vec![parse_quote!(#[cfg_attr(feature = #feature, #path(?Send))])]
         }
         (Some(feature), SendPolicy::Cfg(predicate)) => {
             let negated = negate_cfg_predicate(&predicate);
             vec![
-                parse_quote!(#[cfg_attr(all(feature = #feature, #predicate), async_trait::async_trait)]),
-                parse_quote!(#[cfg_attr(all(feature = #feature, #negated), async_trait::async_trait(?Send))]),
+                parse_quote!(#[cfg_attr(all(feature = #feature, #predicate), #path)]),
+                parse_quote!(#[cfg_attr(all(feature = #feature, #negated), #path(?Send))]),
             ]
         }
     }
@@ -1409,14 +1410,15 @@ fn append_doc(attrs: &mut Vec<Attribute>, extra: &LitStr) {
 }
 
 fn async_trait_attrs(cfg: &Config) -> Vec<Attribute> {
+    let path = cfg.async_trait_path();
     match cfg.send_policy() {
-        SendPolicy::Always => vec![parse_quote!(#[async_trait::async_trait])],
-        SendPolicy::Never => vec![parse_quote!(#[async_trait::async_trait(?Send)])],
+        SendPolicy::Always => vec![parse_quote!(#[#path])],
+        SendPolicy::Never => vec![parse_quote!(#[#path(?Send)])],
         SendPolicy::Cfg(predicate) => {
             let negated = negate_cfg_predicate(&predicate);
             vec![
-                parse_quote!(#[cfg_attr(#predicate, async_trait::async_trait)]),
-                parse_quote!(#[cfg_attr(#negated, async_trait::async_trait(?Send))]),
+                parse_quote!(#[cfg_attr(#predicate, #path)]),
+                parse_quote!(#[cfg_attr(#negated, #path(?Send))]),
             ]
         }
     }
@@ -1765,5 +1767,82 @@ mod tests {
             &quote!(#[cfg_attr(target_arch = "wasm32", async_trait::async_trait(?Send))])
                 .to_string()
         ));
+    }
+
+    #[test]
+    fn async_trait_path_replaces_the_default_macro() {
+        let out = expand(
+            quote! {
+                sync(name = "Value", fns("async_{}")),
+                async(flavor = async_trait(path = my_crate::async_trait), send = false),
+            },
+            quote! {
+                trait AsyncValue {
+                    async fn async_value(&self) -> u32;
+                }
+            },
+        );
+        assert!(
+            out.contains(&quote!(#[my_crate::async_trait(?Send)]).to_string()),
+            "{out}"
+        );
+        assert!(!out.contains("async_trait :: async_trait"), "{out}");
+
+        let impl_out = expand(
+            quote! {
+                sync(fns("async_{}"), types(AsyncValue => Value)),
+                async(flavor = async_trait(path = my_crate::async_trait)),
+            },
+            quote! {
+                impl AsyncValue for u32 {
+                    async fn async_value(&self) -> u32 {
+                        *self
+                    }
+                }
+            },
+        );
+        assert!(
+            impl_out.contains(&quote!(#[my_crate::async_trait]).to_string()),
+            "{impl_out}"
+        );
+    }
+
+    #[test]
+    fn async_trait_path_requires_the_async_trait_flavor() {
+        let err = super::ambisync(
+            quote!(async(flavor = async_fn(path = my_crate::async_trait))),
+            quote!(
+                async fn async_value() {}
+            ),
+        )
+        .expect_err("arguments on `async_fn` are rejected")
+        .to_string();
+        assert!(
+            err.contains("only `flavor = async_trait(path = ...)`"),
+            "{err}"
+        );
+    }
+
+    #[test]
+    fn paired_async_trait_path_is_gated() {
+        let out = super::paired(
+            quote! {
+                sync(fns("async_{}")),
+                async(feature = "async", flavor = async_trait(path = my_crate::async_trait)),
+            },
+            quote! {
+                trait Api {
+                    async fn async_value(&self) -> u32;
+                }
+            },
+        )
+        .expect("expansion succeeds")
+        .to_string();
+        assert!(
+            out.contains(
+                &quote!(#[cfg_attr(feature = "async", my_crate::async_trait)]).to_string()
+            ),
+            "{out}"
+        );
     }
 }
