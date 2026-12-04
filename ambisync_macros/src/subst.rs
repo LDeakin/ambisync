@@ -7,7 +7,7 @@
 use proc_macro2::{Delimiter, Group, TokenStream, TokenTree};
 use quote::ToTokens;
 use syn::punctuated::Punctuated;
-use syn::{Ident, Path, PathArguments, PathSegment, Token, Type};
+use syn::{Ident, Path, PathArguments, PathSegment, Token, Type, TypeParamBound};
 
 use crate::config::{Config, RenamePattern};
 
@@ -26,6 +26,8 @@ pub struct SubstTable {
     type_patterns: Vec<RenamePattern>,
     /// Pattern entries from `fns("{}_async")`, consulted for call names after the exact `calls` entries.
     call_patterns: Vec<RenamePattern>,
+    /// Trait bounds removed from generic parameters, where clauses and supertraits (`sync(drop_bounds(...))`).
+    drop_bounds: Vec<Path>,
     /// Textual spellings of `paths` entries, applied to doc comments at path boundaries (``[`AsyncStore`]`` → ``[`Store`]``).
     doc_texts: Vec<(String, String)>,
     /// Textual spellings of `calls` entries, applied to doc comments at identifier boundaries, including after `::` (``[`Self::async_read`]`` → ``[`Self::read`]``).
@@ -62,6 +64,7 @@ impl SubstTable {
         }
         table.type_patterns.clone_from(&cfg.sync.type_patterns);
         table.call_patterns.clone_from(&cfg.sync.fn_patterns);
+        table.drop_bounds.clone_from(&cfg.sync.drop_bounds);
         table
     }
 
@@ -144,6 +147,40 @@ impl SubstTable {
             && self.calls.is_empty()
             && self.type_patterns.is_empty()
             && self.call_patterns.is_empty()
+            && self.drop_bounds.is_empty()
+    }
+
+    /// Remove the bounds matching a `drop_bounds` entry, returning whether any were removed.
+    /// An entry matches a trait bound whose path ends with the entry's segments, whatever their generic arguments (`MaybeSend` matches `my_crate::MaybeSend`).
+    /// `?Sized`-style bounds never match.
+    pub fn drop_bounds(&self, bounds: &mut Punctuated<TypeParamBound, Token![+]>) -> bool {
+        if self.drop_bounds.is_empty() {
+            return false;
+        }
+        let count = bounds.len();
+        *bounds = std::mem::take(bounds)
+            .into_iter()
+            .filter(|bound| !self.is_dropped_bound(bound))
+            .collect();
+        bounds.len() != count
+    }
+
+    fn is_dropped_bound(&self, bound: &TypeParamBound) -> bool {
+        let TypeParamBound::Trait(bound) = bound else {
+            return false;
+        };
+        if bound.maybe.is_some() {
+            return false;
+        }
+        self.drop_bounds.iter().any(|entry| {
+            entry.segments.len() <= bound.path.segments.len()
+                && entry
+                    .segments
+                    .iter()
+                    .rev()
+                    .zip(bound.path.segments.iter().rev())
+                    .all(|(entry, actual)| entry.ident == actual.ident)
+        })
     }
 
     pub fn lookup_call(&self, name: &Ident) -> Option<Ident> {

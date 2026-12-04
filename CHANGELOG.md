@@ -8,6 +8,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased](https://github.com/LDeakin/ambisync/compare/v0.1.1...HEAD)
 
 ### Added
+- `sync(drop_bounds(...))` removes trait bounds (e.g. `MaybeSend`) from the generic parameters, where clauses, supertraits and associated types of the sync variant; explicit `#[sync_bounds(...)]` overrides are kept
 - `async(flavor = async_trait(path = ...))` emits another attribute macro path in place of `async_trait::async_trait`, such as a re-export or a wrapper with its own `Send` policy
 - The std async closure traits (`AsyncFn`, `AsyncFnMut`, `AsyncFnOnce`) map to the closure traits (`Fn`, `FnMut`, `FnOnce`) in the sync variant without a `types(...)` entry, ahead of patterns; an exact entry overrides this
 

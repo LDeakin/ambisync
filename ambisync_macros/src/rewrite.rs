@@ -10,8 +10,9 @@ use syn::spanned::Spanned;
 use syn::token::Brace;
 use syn::visit_mut::{self, VisitMut};
 use syn::{
-    Attribute, Block, Expr, ExprBlock, GenericParam, Generics, Ident, Lit, LitStr, Macro, Meta,
-    Pat, Path, Stmt, Token, TraitBound, Type, TypeParam, TypeParamBound, WherePredicate,
+    Attribute, Block, Expr, ExprBlock, GenericParam, Generics, Ident, ItemTrait, Lit, LitStr,
+    Macro, Meta, Pat, Path, Stmt, Token, TraitBound, TraitItemType, Type, TypeParam,
+    TypeParamBound, WhereClause, WherePredicate,
 };
 
 use crate::subst::{strip_awaits_in_tokens, SubstTable};
@@ -252,6 +253,13 @@ impl VisitMut for Rewriter<'_> {
             generics.gt_token = None;
         }
         visit_mut::visit_generics_mut(self, generics);
+        if generics
+            .where_clause
+            .as_ref()
+            .is_some_and(|where_clause| where_clause.predicates.is_empty())
+        {
+            generics.where_clause = None;
+        }
     }
 
     fn visit_type_param_mut(&mut self, param: &mut TypeParam) {
@@ -288,9 +296,47 @@ impl VisitMut for Rewriter<'_> {
         }
         param.attrs = attrs;
         if let Some(bounds) = replacement {
+            // An explicit override is emitted as written, so `drop_bounds` does not apply to it.
             param.bounds = bounds;
+        } else {
+            self.table.drop_bounds(&mut param.bounds);
+        }
+        if param.bounds.is_empty() {
+            param.colon_token = None;
         }
         visit_mut::visit_type_param_mut(self, param);
+    }
+
+    fn visit_where_clause_mut(&mut self, where_clause: &mut WhereClause) {
+        // A predicate left without bounds by `drop_bounds` is removed.
+        let predicates = std::mem::take(&mut where_clause.predicates);
+        where_clause.predicates = predicates
+            .into_iter()
+            .filter_map(|mut predicate| {
+                if let WherePredicate::Type(predicate) = &mut predicate {
+                    if self.table.drop_bounds(&mut predicate.bounds) && predicate.bounds.is_empty()
+                    {
+                        return None;
+                    }
+                }
+                Some(predicate)
+            })
+            .collect();
+        visit_mut::visit_where_clause_mut(self, where_clause);
+    }
+
+    fn visit_item_trait_mut(&mut self, item: &mut ItemTrait) {
+        if self.table.drop_bounds(&mut item.supertraits) && item.supertraits.is_empty() {
+            item.colon_token = None;
+        }
+        visit_mut::visit_item_trait_mut(self, item);
+    }
+
+    fn visit_trait_item_type_mut(&mut self, item: &mut TraitItemType) {
+        if self.table.drop_bounds(&mut item.bounds) && item.bounds.is_empty() {
+            item.colon_token = None;
+        }
+        visit_mut::visit_trait_item_type_mut(self, item);
     }
 
     fn visit_block_mut(&mut self, block: &mut Block) {

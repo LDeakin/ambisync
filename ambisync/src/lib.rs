@@ -70,6 +70,7 @@
 //! | `#[sync_signature(fn ...)]` | ✓ | — | complete verbatim sync signature for one trait/impl method; the body remains shared |
 //! | `#[sync_attr(...)]` / `#[async_attr(...)]` | ✓ | ✓ | apply an attribute to one variant only (on items, members, fields, or enum variants) |
 //! | `#[sync_bounds(...)]` / `#[async_bounds(...)]` | ✓ | ✓ | replace a generic type parameter's bounds for one variant; an empty list removes all bounds |
+//! | `drop_bounds(Trait, ...)` | ✓ | — | remove these trait bounds from generic parameters, where clauses, supertraits and associated types |
 //! | `#[sync_only]` / `#[async_only]` | ✓ | ✓ | keep a struct field, enum variant, trait/impl member (including `#[ambisync::paired]` async methods), or generic parameter (and its where-clause predicates) in one variant only |
 //! | `#[sync_const]` | ✓ | — | make the sync variant of a function or method `const` |
 //! | `flavor = async_fn \| async_trait` | — | ✓ | async trait/impl emission style |
@@ -375,6 +376,22 @@
 //!     let _ = value;
 //! }
 //! # store(String::new());
+//! ```
+//!
+//! A bound that only the async variant needs, such as a `MaybeSend` on data moved into a future, can instead be removed from every generic parameter, where clause, supertrait and associated type of the sync variant with `sync(drop_bounds(...))`.
+//! An entry matches a bound whose path ends with the entry's segments (`MaybeSend` matches `my_crate::MaybeSend`); explicit `#[sync_bounds(...)]` overrides are kept as written:
+//!
+//! ```
+//! # use ambisync::ambisync;
+//! # trait MaybeSend {}
+//! # impl<T> MaybeSend for T {}
+//! #[ambisync(sync(fns("async_{}"), drop_bounds(MaybeSend)))]
+//! async fn async_store<T: Into<u32> + MaybeSend>(value: T) -> u32 {
+//!     value.into()
+//! }
+//! // Emits, beside `async_store`:
+//! //   fn store<T: Into<u32>>(value: T) -> u32 { value.into() }
+//! # assert_eq!(store(1u8), 1);
 //! ```
 //!
 //! A generic parameter that only one variant needs, such as the future type of an async callback, can be marked

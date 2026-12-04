@@ -243,6 +243,8 @@ pub struct SyncConfig {
     pub fns: Vec<FnRename>,
     /// Pattern entries of the fn-namespace rename table (`fns("{}_async")`), consulted after the exact entries.
     pub fn_patterns: Vec<RenamePattern>,
+    /// Trait bounds removed from the sync variant (`drop_bounds(MaybeSend)`).
+    pub drop_bounds: Vec<syn::Path>,
 }
 
 #[derive(Clone, Default)]
@@ -352,11 +354,17 @@ fn parse_sync_config(input: ParseStream, cfg: &mut SyncConfig) -> syn::Result<()
                 parenthesized!(content in input);
                 parse_subst_entries(&content, &mut cfg.fns, &mut cfg.fn_patterns)?;
             }
+            "drop_bounds" => {
+                let content;
+                parenthesized!(content in input);
+                let paths = content.parse_terminated(syn::Path::parse_mod_style, Token![,])?;
+                cfg.drop_bounds.extend(paths);
+            }
             _ => {
                 return Err(syn::Error::new(
                     key.span(),
                     "unknown sync option; expected `feature`, `name`, `doc`, `attr`, \
-                     `test_attr`, `declaration`, `types` or `fns`",
+                     `test_attr`, `declaration`, `types`, `fns` or `drop_bounds`",
                 ));
             }
         }
@@ -696,6 +704,9 @@ impl Config {
         self.sync
             .fn_patterns
             .extend(defaults.sync.fn_patterns.iter().cloned());
+        self.sync
+            .drop_bounds
+            .extend(defaults.sync.drop_bounds.iter().cloned());
         merge_option(&mut self.async_.gate, defaults.async_.gate.as_ref());
         merge_option(&mut self.async_.name, defaults.async_.name.as_ref());
         merge_option(&mut self.async_.doc, defaults.async_.doc.as_ref());
