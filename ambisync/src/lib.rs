@@ -91,6 +91,28 @@
 //!
 //! `#[ambisync]` applies to `fn`, `trait`, `impl` (inherent and trait impls), `struct`, `enum`, and `use`.
 //!
+//! - **Functions**: A free function may also be a plain `fn`, e.g. one that builds async values rather than awaiting them.
+//!   Its sync variant is renamed and substituted in the same way, and its body gets the same rewrite as an `async fn` body.
+//!   `#[ambisync::test]` still requires `async fn`.
+//!
+//!   ```
+//!   # use std::{future::Future, pin::Pin};
+//!   # trait Reader { fn read(&self) -> u32; }
+//!   # trait AsyncReader { fn read(&self) -> Pin<Box<dyn Future<Output = u32> + '_>>; }
+//!   # struct File; struct AsyncFile;
+//!   # impl Reader for File { fn read(&self) -> u32 { 1 } }
+//!   # impl AsyncReader for AsyncFile {
+//!   #     fn read(&self) -> Pin<Box<dyn Future<Output = u32> + '_>> { Box::pin(async { 1 }) }
+//!   # }
+//!   #[ambisync::ambisync(sync(fns("async_{}"), types("Async{}")))]
+//!   fn async_open() -> Box<dyn AsyncReader> {
+//!       Box::new(AsyncFile)
+//!   }
+//!
+//!   // Also emits:
+//!   //   fn open() -> Box<dyn Reader> { Box::new(File) }
+//!   # assert_eq!(open().read(), 1);
+//!   ```
 //! - **Traits**: Rename the trait via `name`/`types(...)` and methods via `fns(...)`.
 //!   Methods that no `fns(...)` entry matches keep their names, as the sync and async traits are distinct.
 //!   Default bodies follow the renames.
