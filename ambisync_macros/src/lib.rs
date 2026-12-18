@@ -15,6 +15,7 @@ mod subst;
 /// Emit an async and a sync variant of the annotated item.
 ///
 /// The item is written in async form (async types, async bodies, `.await`); the sync variant is derived by stripping `async`/`.await` and applying the `sync(...)` naming and substitution options.
+/// A free function may also be a plain `fn`, e.g. one that builds async values rather than awaiting them; its sync variant is only renamed and substituted.
 /// See the `ambisync` crate documentation for the full option list.
 /// Misuse is rejected at compile time.
 #[proc_macro_attribute]

@@ -656,7 +656,7 @@ fn emit_variant(
 
     let member_sync_signatures = match &mut item {
         Item::Fn(func) => {
-            name_fn(func, cfg, variant, &mut table)?;
+            name_fn(func, cfg, variant, is_test, &mut table)?;
             Vec::new()
         }
         Item::Trait(item_trait) => name_trait(item_trait, cfg, variant, &mut table)?,
@@ -752,6 +752,7 @@ fn name_fn(
     func: &mut syn::ItemFn,
     cfg: &Config,
     variant: Variant,
+    is_test: bool,
     table: &mut SubstTable,
 ) -> syn::Result<()> {
     passthrough_attrs(&mut func.attrs, variant)?;
@@ -759,10 +760,11 @@ fn name_fn(
         reject_sync_const_with(&func.attrs, "`sync(declaration { ... })`")?;
     }
     apply_sync_const(&mut func.attrs, &mut func.sig, variant)?;
-    if func.sig.asyncness.is_none() {
+    // The default async test attribute, `#[tokio::test]`, needs an `async fn`.
+    if is_test && func.sig.asyncness.is_none() {
         return Err(syn::Error::new_spanned(
             &func.sig,
-            "ambisync functions must be written in async form",
+            "`#[ambisync::test]` functions must be written in async form",
         ));
     }
     let source_name = func.sig.ident.clone();
@@ -987,6 +989,22 @@ fn apply_variant_metadata(
 fn apply_declaration(item: &mut Item, declaration: &Declaration) -> syn::Result<()> {
     match (item, declaration) {
         (Item::Fn(item), Declaration::Fn(declaration)) => {
+            // A sync declaration is checked at parse time; an async one must match its source.
+            match (&item.sig.asyncness, &declaration.sig.asyncness) {
+                (Some(_), None) => {
+                    return Err(syn::Error::new_spanned(
+                        &declaration.sig,
+                        "an `async(declaration { ... })` function must be `async fn`, like its source",
+                    ));
+                }
+                (None, Some(_)) => {
+                    return Err(syn::Error::new_spanned(
+                        &declaration.sig,
+                        "an `async(declaration { ... })` function must not be `async fn` when its source is not",
+                    ));
+                }
+                _ => {}
+            }
             item.attrs.clone_from(&declaration.attrs);
             item.vis = declaration.vis.clone();
             item.sig = declaration.sig.clone();

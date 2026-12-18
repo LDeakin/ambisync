@@ -1,0 +1,5 @@
+error: an `async(declaration { ... })` function must not be `async fn` when its source is not
+ --> tests/ui/fail/async_declaration_on_sync_source.rs:4:9
+  |
+4 |         async fn async_value() -> u32;
+  |         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^

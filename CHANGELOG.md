@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased](https://github.com/LDeakin/ambisync/compare/v0.1.2...HEAD)
 
+### Changed
+- `#[ambisync]` accepts non-async free functions, deriving the sync variant through renames and substitutions only; `#[ambisync::test]` still requires `async fn`
+- An `async(declaration { ... })` function must match its source's asyncness, rather than always being `async fn`
+
 ## [0.1.2](https://github.com/LDeakin/ambisync/releases/tag/v0.1.2) - 2026-12-04
 
 ### Added

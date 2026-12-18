@@ -35,6 +35,7 @@ pub fn read(store: &Store, key: &str) -> Option<Vec<u8>> {
 `#[ambisync]` covers `fn`, `trait`, `impl`, `struct`, `enum`, and tests, with:
 
 - explicit naming and token-level substitution via one pair of rename tables — `fns(...)` for the fn namespace, `types(...)` for the type namespace — holding exact `A => B` entries and `"Async{}"` / `"{}_async"`-style pattern entries, applied to item names, type references, calls, doc comments, and intra-doc links;
+- plain (non-async) free functions that build async values, derived through the same renames and substitutions;
 - `#[ambisync::paired]` for mixed traits and impls where sync and async methods coexist in a single item;
 - marker macros (`alt!`, `sync_only!`, `async_only!`) and helper attributes (`#[sync_only]` / `#[async_only]`, `#[sync_bounds]` / `#[async_bounds]`, `#[sync_name]`, `#[sync_signature]`, `#[sync_const]`, `#[sync_attr]` / `#[async_attr]`) for the minority of code, generics, or signatures that genuinely diverge;
 - explicit outer declarations when one variant needs its own docs, attributes, or signature spelling;

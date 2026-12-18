@@ -573,12 +573,7 @@ fn validate_function_declaration(
     declaration: &FnDeclaration,
     expect_async: bool,
 ) -> syn::Result<()> {
-    if expect_async && declaration.sig.asyncness.is_none() {
-        return Err(syn::Error::new_spanned(
-            &declaration.sig,
-            "an `async(declaration { ... })` function must be `async fn`",
-        ));
-    }
+    // An async declaration follows its source's asyncness, so it is checked on expansion.
     if !expect_async && declaration.sig.asyncness.is_some() {
         return Err(syn::Error::new_spanned(
             &declaration.sig,
